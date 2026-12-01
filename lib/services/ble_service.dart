@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 /// UART-style BLE service on the CAN_EMU_HW ESP32 firmware.
 class BleService {
@@ -45,15 +46,37 @@ class BleService {
       throw Exception('Bluetooth adapter not on: $adapterState');
     }
 
+    // Android 12+ requires runtime permission grants; FBP does not
+    // request them itself.
+    if (Platform.isAndroid) {
+      final statuses = await [
+        Permission.bluetoothScan,
+        Permission.bluetoothConnect,
+        Permission.locationWhenInUse,
+      ].request();
+      final denied = statuses.values.any((s) =>
+          s.isDenied || s.isPermanentlyDenied || s.isRestricted);
+      if (denied) {
+        throw Exception(
+            'Bluetooth permission denied — enable Nearby devices/Location in app settings');
+      }
+    }
+
     // Try the saved remoteId directly — no scan needed.
-    // (MAC on Android, OS UUID on iOS/macOS.)
-    if (targetMac != null && targetMac.isNotEmpty) {
+    // Android/Linux: remoteId is a MAC (AA:BB:CC:DD:EE:FF).
+    // iOS/macOS: remoteId is a 36-char OS-assigned UUID — a MAC-shaped
+    // value would hang until timeout, so only attempt UUID-shaped ids.
+    final isApple = Platform.isIOS || Platform.isMacOS;
+    final looksLikeUuid =
+        RegExp(r'^[0-9A-Fa-f-]{36}$').hasMatch(targetMac ?? '');
+    if (targetMac != null && targetMac.isNotEmpty &&
+        (!isApple || looksLikeUuid)) {
       final d = BluetoothDevice(remoteId: DeviceIdentifier(targetMac));
       try {
         await _attach(d);
         return;
       } catch (e) {
-        if (!(Platform.isIOS || Platform.isMacOS)) rethrow;
+        if (!isApple) rethrow;
         // fall through to systemDevices on Apple platforms
       }
     }
@@ -71,32 +94,8 @@ class BleService {
     throw Exception('Emulator not known to this device');
   }
 
-  /// BLE scan for the Devices page. Exposes raw scan results so the UI
-  /// can list them; call [stopScan] when done.
-  Stream<List<ScanResult>> get scanResults => FlutterBluePlus.onScanResults;
-
-  Future<void> startScan() async {
-    try {
-      await FlutterBluePlus.startScan(
-        withServices: [serviceUuid],
-        withKeywords: ['ECUEMU'],
-        androidUsesFineLocation: true,
-        timeout: const Duration(seconds: 10),
-      );
-    } on UnsupportedError {
-      // platform without BLE (e.g. unit tests)
-    }
-  }
-
-  Future<void> stopScan() async {
-    try {
-      await FlutterBluePlus.stopScan();
-    } on UnsupportedError {
-      // platform without BLE
-    }
-  }
-
-  /// Connect to a device picked from the scan page.
+  /// Connect to an already-resolved device (public for completeness;
+  /// prefer [connect]).
   Future<void> connectTo(BluetoothDevice device) => _attach(device);
 
   Future<void> _attach(BluetoothDevice device) async {

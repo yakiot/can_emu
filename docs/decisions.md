@@ -1,5 +1,40 @@
 # Decision Records
 
+## [2026-11-30] Request BLE runtime permissions on Android
+
+- Added `permission_handler:11.4.0` (14.x's Kotlin-DSL gradle script is
+  incompatible with this project's build). `BleService.connect` now requests
+  `bluetoothScan`, `bluetoothConnect`, and `locationWhenInUse` at runtime
+  on Android (12+) before connecting. FBP does not request permissions
+  itself and the app previously only declared them in the manifest, which
+  caused connects to fail on Android.
+- Throws a clear error pointing the user to app settings when denied.
+- Affected files: `lib/services/ble_service.dart`, `pubspec.yaml`
+
+## [2026-11-30] Auto-reconnect retry loop (adopted from Peko_demo CanBleClient)
+
+- `AppState` now retries the BLE connect every
+  `AppConstants.reconnectDelay` (3 s) after a connect failure or an
+  unexpected drop, matching Peko_demo's `fail() → postDelayed(retry)`
+  pattern.
+- A `_wantConnected` flag distinguishes manual disconnect (no retry) from
+  dropouts (retry until connected); the retry timer is cancelled on
+  manual disconnect and on success.
+- Status text shows `<error> · retrying in 3s…`.
+- Affected files: `lib/state/app_state.dart`, `lib/constants.dart`
+
+## [2026-11-30] Remove scan page; direct connect everywhere
+
+- Removed `lib/pages/scan_page.dart` and the Devices tab; the bottom nav
+  is back to Main + Settings.
+- `BleService` no longer exposes scan APIs. `connect()` always goes
+  direct: saved remoteId (MAC on Android/Linux, OS UUID on iOS/macOS)
+  first, `systemDevices` fallback on Apple platforms.
+- Removed `AppState.connectFromScan`; stored `bleMac` remains the single
+  source of the target device.
+- Affected files: `lib/main.dart`, `lib/services/ble_service.dart`,
+  `lib/state/app_state.dart`
+
 ## [2026-11-30] Fix concurrent connect killing live session
 
 - Log showed connect + service discovery succeed, then an immediate

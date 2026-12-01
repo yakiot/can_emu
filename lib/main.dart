@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'pages/main_page.dart';
-import 'pages/scan_page.dart';
 import 'pages/settings_page.dart';
 import 'state/app_state.dart';
 
@@ -44,10 +43,9 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    const titles = ['CAN Emulator', 'Devices', 'Settings'];
+    const titles = ['CAN Emulator', 'Settings'];
     final pages = [
       MainPage(state: _state),
-      ScanPage(state: _state),
       SettingsPage(state: _state),
     ];
 
@@ -55,14 +53,12 @@ class _HomeShellState extends State<HomeShell> {
       appBar: AppBar(
         title: Text(titles[_tab]),
       ),
-      body: IndexedStack(index: _tab, children: pages),
+      body: pages[_tab],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.speed), label: 'Main'),
-          NavigationDestination(
-              icon: Icon(Icons.bluetooth_searching), label: 'Devices'),
           NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
         ],
       ),

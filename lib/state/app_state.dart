@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../constants.dart';
@@ -29,16 +28,23 @@ class AppState extends ChangeNotifier {
 
   Timer? _accumTimer;
   DateTime _lastTick = DateTime.now();
+  Timer? _retryTimer;
+  bool _wantConnected = false;
 
   AppState() {
     _load().then((_) {
       // Auto-connect to the configured emulator on app start.
+      _wantConnected = true;
       toggleBle();
     });
     ble.connected.listen((c) {
       bleConnected = c;
       notifyListeners();
-      if (c) _pushAll();
+      if (c) {
+        _pushAll();
+      } else if (_wantConnected && !scanning) {
+        _scheduleRetry();
+      }
     });
     _accumTimer =
         Timer.periodic(const Duration(seconds: 1), (_) => _accumulate());
@@ -87,11 +93,16 @@ class AppState extends ChangeNotifier {
 
   Future<void> toggleBle() async {
     if (bleConnected || ble.isConnected) {
+      _wantConnected = false;
+      _retryTimer?.cancel();
       await ble.disconnect();
       bleConnected = false;
+      bleStatus = '';
     } else {
+      _wantConnected = true;
+      _retryTimer?.cancel();
       scanning = true;
-      bleStatus = 'Scanning…';
+      bleStatus = 'Connecting…';
       notifyListeners();
       try {
         await ble.connect(
@@ -101,6 +112,7 @@ class AppState extends ChangeNotifier {
       } catch (e) {
         bleConnected = false;
         bleStatus = '$e';
+        _scheduleRetry();
       } finally {
         scanning = false;
       }
@@ -108,27 +120,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Connect to a device selected on the scan page and remember its
-  /// remoteId (MAC on Android, OS UUID on iOS/macOS) for future
-  /// scan-free connects.
-  Future<void> connectFromScan(BluetoothDevice device) async {
-    await ble.stopScan();
-    scanning = true;
-    bleStatus = 'Connecting…';
+  void _scheduleRetry() {
+    _retryTimer?.cancel();
+    bleStatus =
+        '${bleStatus.isEmpty ? 'Disconnected' : bleStatus} · retrying in ${AppConstants.reconnectDelay.inSeconds}s…';
     notifyListeners();
-    try {
-      await ble.connectTo(device);
-      bleMac = device.remoteId.str;
-      await _save();
-      bleConnected = true;
-      bleStatus = 'Connected';
-    } catch (e) {
-      bleConnected = false;
-      bleStatus = '$e';
-    } finally {
-      scanning = false;
-    }
-    notifyListeners();
+    _retryTimer = Timer(AppConstants.reconnectDelay, () {
+      if (_wantConnected && !bleConnected && !scanning) toggleBle();
+    });
   }
 
   Future<void> toggleEngine() async {
@@ -180,6 +179,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _accumTimer?.cancel();
+    _retryTimer?.cancel();
     ble.dispose();
     super.dispose();
   }
