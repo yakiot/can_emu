@@ -14,26 +14,34 @@ class MainPage extends StatelessWidget {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // BLE connection indicator / toggle
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.settings_input_component),
+                title: Text('Protocol: ${state.protocolLabel}'),
+                subtitle: const Text(
+                  'App selection only — ESP32 firmware must match.',
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            // USB connection indicator / toggle
             Card(
               child: ListTile(
                 leading: Icon(
-                  state.bleConnected
-                      ? Icons.bluetooth_connected
-                      : Icons.bluetooth_disabled,
-                  color: state.bleConnected ? Colors.green : Colors.grey,
+                  state.connected ? Icons.usb : Icons.usb_off,
+                  color: state.connected ? Colors.green : Colors.grey,
                 ),
-                title: Text(state.bleConnected
-                    ? 'BLE Connected'
-                    : 'BLE Disconnected'),
-                subtitle: state.bleStatus.isEmpty
-                    ? null
-                    : Text(state.bleStatus),
+                title: Text(
+                  state.connected ? 'USB Connected' : 'USB Disconnected',
+                ),
+                subtitle: state.status.isEmpty ? null : Text(state.status),
                 trailing: FilledButton.tonal(
-                  onPressed: state.scanning ? null : state.toggleBle,
-                  child: Text(state.scanning
-                      ? 'Scanning…'
-                      : (state.bleConnected ? 'Disconnect' : 'Connect')),
+                  onPressed: state.connecting ? null : state.toggleConnect,
+                  child: Text(
+                    state.connecting
+                        ? 'Connecting…'
+                        : (state.connected ? 'Disconnect' : 'Connect'),
+                  ),
                 ),
               ),
             ),
@@ -47,16 +55,20 @@ class MainPage extends StatelessWidget {
                   children: [
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
-                        backgroundColor:
-                            state.engineOn ? Colors.red : Colors.green,
+                        backgroundColor: state.engineOn
+                            ? Colors.red
+                            : Colors.green,
                         minimumSize: const Size.fromHeight(52),
                       ),
-                      onPressed: state.toggleEngine,
-                      icon: Icon(state.engineOn
-                          ? Icons.stop
-                          : Icons.play_arrow),
+                      onPressed: state.engineOn && state.speed > 0
+                          ? null
+                          : state.toggleEngine,
+                      icon: Icon(
+                        state.engineOn ? Icons.stop : Icons.play_arrow,
+                      ),
                       label: Text(
-                          state.engineOn ? 'STOP ENGINE' : 'START ENGINE'),
+                        state.engineOn ? 'STOP ENGINE' : 'START ENGINE',
+                      ),
                     ),
                   ],
                 ),
@@ -86,6 +98,38 @@ class MainPage extends StatelessWidget {
                     enabled: state.engineOn,
                     onDec: () => state.bumpSpeed(-5),
                     onInc: () => state.bumpSpeed(5),
+                  ),
+                ),
+              ],
+            ),
+
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _ControlCard(
+                    title: 'Fuel Level',
+                    value: state.fuelLevel.toStringAsFixed(1),
+                    unit: '%',
+                    enabled: true,
+                    onDec: () =>
+                        state.setTotals(fuelPercent: state.fuelLevel - 1),
+                    onInc: () =>
+                        state.setTotals(fuelPercent: state.fuelLevel + 1),
+                  ),
+                ),
+                Expanded(
+                  child: _ControlCard(
+                    title: 'Keyswitch Voltage',
+                    value: state.keyVoltage.toStringAsFixed(1),
+                    unit: 'V',
+                    enabled: true,
+                    onDec: () => state.setTotals(
+                      keyVolts: ((state.keyVoltage - 0.1) * 100).round() / 100,
+                    ),
+                    onInc: () => state.setTotals(
+                      keyVolts: ((state.keyVoltage + 0.1) * 100).round() / 100,
+                    ),
                   ),
                 ),
               ],
@@ -150,8 +194,7 @@ class _ControlCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                Text(value,
-                    style: Theme.of(context).textTheme.headlineMedium),
+                Text(value, style: Theme.of(context).textTheme.headlineMedium),
                 const SizedBox(width: 4),
                 Text(unit),
               ],
@@ -190,8 +233,7 @@ class _Stat extends StatelessWidget {
     return Column(
       children: [
         Text(label, style: Theme.of(context).textTheme.labelMedium),
-        Text('$value $unit',
-            style: Theme.of(context).textTheme.headlineSmall),
+        Text('$value $unit', style: Theme.of(context).textTheme.headlineSmall),
       ],
     );
   }

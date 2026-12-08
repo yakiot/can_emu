@@ -3,8 +3,7 @@
 ## Overview
 
 Flutter companion app for the `CAN_EMU_HW` ESP32 firmware. Two pages behind a
-bottom `NavigationBar` — connects directly to the configured BLE remoteId
-(MAC on Android/Linux, OS UUID on iOS/macOS) with no scanning:
+bottom `NavigationBar`:
 
 - **Main** — BLE connect/disconnect indicator, START/STOP ENGINE button,
   RPM +/- (±100 rpm) and speed +/- (±5 km/h) controls, live total engine

@@ -48,18 +48,16 @@ class _HomeShellState extends State<HomeShell> {
       MainPage(state: _state),
       SettingsPage(state: _state),
     ];
-
     return Scaffold(
-      appBar: AppBar(
-        title: Text(titles[_tab]),
-      ),
+      appBar: AppBar(title: Text(titles[_tab])),
       body: pages[_tab],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.speed), label: 'Main'),
-          NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
+          NavigationDestination(
+              icon: Icon(Icons.settings), label: 'Settings'),
         ],
       ),
     );
